@@ -1,9 +1,15 @@
 import re
 from gensim.models import FastText
-import string
 from gensim.models.word2vec import PathLineSentences
 import numpy as np
 from typing import List, Tuple
+
+# Компиляция паттернов для препроцессинга
+# Оставляем апостроф, так как это языковая особенность
+PUNCTUATION = r'!"#$%&()*+,-./:;<=>?@[\]^_`{|}~'
+PUNCTUATION_PATTERN = re.compile(f"[{PUNCTUATION}]")
+WHITESPACE_PATTERN = re.compile(r"\s+")
+
 
 # =========================================
 # 1. Training initial embeddings (4 points)
@@ -26,10 +32,14 @@ def clean_wap_sentence(sentence: str) -> str:
     Returns:
         str: The cleaned sentence.
     """
-    # <YOUR_CODE_HERE>
-    raise NotImplementedError
+    sentence = sentence.replace('\n', ' ')
+    sentence = sentence.replace('--', ' ')
+    sentence = PUNCTUATION_PATTERN.sub('', sentence)
+    sentence = sentence.lower()
+    sentence = WHITESPACE_PATTERN.sub(' ', sentence)
 
-    return sentence
+    return sentence.strip()
+
 
 # 1.2 Training initial embeddings (model validation)
 def build_fasttext_model(wap_sentences: PathLineSentences) -> FastText:
@@ -45,16 +55,33 @@ def build_fasttext_model(wap_sentences: PathLineSentences) -> FastText:
     Returns:
         FastText: An initialized FastText model with vocabulary built.
     """
+    # По дефолту пусть будет так
+    VECTOR_SIZE = 100
+    WINDOW = 5
+    MIN_COUNT = 5
+    ALPHA = 3e-2
+    BUCKET = 100_000
+    SEED = 42
+    WORKERS = 1
 
-    # <YOUR_CODE_HERE>
-    raise NotImplementedError
+    model = FastText(
+        vector_size=VECTOR_SIZE,
+        window=WINDOW,
+        min_count=MIN_COUNT,
+        sg=1,
+        alpha=ALPHA,
+        bucket=BUCKET,
+        seed=SEED,
+        workers=WORKERS,
+    )
 
-    model = _
+    model.build_vocab(corpus_iterable=wap_sentences)
 
     return model
 
+
 # 1.2 Training initial embeddings (model validation)
-def train_fasttext_model(wap_sentences: PathLineSentences, model:FastText) -> FastText:
+def train_fasttext_model(wap_sentences: PathLineSentences, model: FastText) -> FastText:
     """
     Train a Gensim FastText model on the provided corpus iterable.
 
@@ -64,15 +91,15 @@ def train_fasttext_model(wap_sentences: PathLineSentences, model:FastText) -> Fa
     Returns:
         FastText: The trained FastText model.
     """
-
-    # <YOUR_CODE_HERE>
-    raise NotImplementedError
-
+    EPOCHS = 5
     model.train(
-        
+        corpus_iterable=wap_sentences,
+        total_examples=model.corpus_count,
+        epochs=EPOCHS,
     )
 
     return model
+
 
 # =========================================
 # 2. Finetune using quora dataset (3 points)
@@ -94,11 +121,12 @@ def preprocess_line(line: str) -> str:
     Returns:
         str: The preprocessed line of text.
     """
+    line = PUNCTUATION_PATTERN.sub('', line)
+    line = line.lower()
+    line = WHITESPACE_PATTERN.sub(' ', line)
 
-    # <YOUR_CODE_HERE>
-    raise NotImplementedError
+    return line.strip()
 
-    return line
 
 # 2.1 Finetune using quora dataset (preprocess_file)
 # Preprocess the text file line by line
@@ -114,13 +142,16 @@ def preprocess_file(input_file_path: str, output_file_path: str) -> int:
     Returns:
         int: The total number of lines processed in the input file.
     """
+    lines_processed = 0
 
-    # <YOUR_CODE_HERE>
-    raise NotImplementedError
-
-    lines_processed = _
+    with open(input_file_path, 'r', encoding='utf-8') as infile, \
+        open(output_file_path, 'w', encoding='utf-8') as outfile:
+        for line in infile:
+            outfile.write(preprocess_line(line) + '\n')
+            lines_processed += 1
 
     return lines_processed
+
 
 # 2.2 Finetune using quora dataset (model validate)
 # Update existing vocabulary with the new sentences
@@ -135,13 +166,16 @@ def update_fasttext_vocab(finetuned_model: FastText, sentences: PathLineSentence
     Returns:
         The FastText model with the updated vocabulary.
     """
-    # <YOUR_CODE_HERE>
-    raise NotImplementedError
+    finetuned_model.build_vocab(corpus_iterable=sentences, update=True)
 
     return finetuned_model
 
+
 # 2.2 Finetune using quora dataset (model validate)
-def update_fasttext_model(finetuned_model: FastText, sentences: PathLineSentences) -> FastText:
+def update_fasttext_model(
+    finetuned_model: FastText,
+    sentences: PathLineSentences,
+) -> FastText:
     """
     Continue training an existing FastText model on new sentences.
 
@@ -152,14 +186,19 @@ def update_fasttext_model(finetuned_model: FastText, sentences: PathLineSentence
     Returns:
         The additionally trained FastText model.
     """
-    # <YOUR_CODE_HERE>
-    raise NotImplementedError
+    FINETUNE_ALPHA = 1e-4
+    FINETUNE_EPOCHS = 3
+
+    finetuned_model.train(
+        corpus_iterable=sentences,
+        total_examples=finetuned_model.corpus_count,
+        epochs=FINETUNE_EPOCHS,
+        start_alpha=FINETUNE_ALPHA,
+        end_alpha=FINETUNE_ALPHA,
+    )
 
     return finetuned_model
 
-# =========================================
-# 3. Implement a way to search similar quora questions given a new query (3 points)
-# =========================================
 
 # 3.1.2 Implement a way to search similar quora questions given a new query (get_text_embedding, normalize_vector)
 def normalize_vector(embedding: np.ndarray) -> np.ndarray:
@@ -172,11 +211,12 @@ def normalize_vector(embedding: np.ndarray) -> np.ndarray:
     Returns:
         np.ndarray: A normalized vector with unit length.
     """
+    norm = np.linalg.norm(embedding)
+    if norm == 0:
+        return embedding
 
-    # <YOUR_CODE_HERE>
-    raise NotImplementedError
+    return embedding / norm
 
-    return embedding
 
 # 3.1.1 Implement a way to search similar quora questions given a new query (get_text_embedding)
 # 3.2 Implement a way to search similar quora questions given a new query (create_embeddings_storage, get_text_embedding)
@@ -193,13 +233,15 @@ def get_text_embedding(text: str, model: FastText) -> np.ndarray:
         np.ndarray: The normalized embedding for the input text.
                     If no valid words are found in the text, returns a zero vector.
     """
+    words = preprocess_line(text).split()
+    if not words:
+        return np.zeros(model.wv.vector_size, dtype=np.float32)
 
-    # <YOUR_CODE_HERE>
-    raise NotImplementedError
-
-    normalized_word_embedding = _
+    word_embeddings = np.array([model.wv[word] for word in words])
+    normalized_word_embedding = normalize_vector(word_embeddings.mean(axis=0))
 
     return normalized_word_embedding
+
 
 # 3.2 Implement a way to search similar quora questions given a new query (create_embeddings_storage, get_text_embedding)
 def create_embeddings_storage(quora_file: str, model: FastText) -> np.ndarray:
@@ -219,14 +261,17 @@ def create_embeddings_storage(quora_file: str, model: FastText) -> np.ndarray:
     """
     embeddings_list: List[np.ndarray] = []
 
-    # <YOUR_CODE_HERE>
-    raise NotImplementedError
+    with open(quora_file, 'r', encoding='utf-8') as file:
+        for line in file:
+            embeddings_list.append(get_text_embedding(line, model))
 
     # Convert the list of embeddings to a NumPy array
     return np.array(embeddings_list)
 
+
 # 3.3 Implement a way to search similar quora questions given a new query (find_closest_match_np)
-def find_closest_match_np(query: str, model: FastText, embeddings_storage: np.ndarray, k: int = 1) -> Tuple[List[int], List[float]]:
+def find_closest_match_np(query: str, model: FastText, embeddings_storage: np.ndarray, k: int = 1) -> Tuple[
+    List[int], List[float]]:
     """
     Finds the closest match(es) to a new question in the database using cosine similarity.
 
@@ -247,17 +292,16 @@ def find_closest_match_np(query: str, model: FastText, embeddings_storage: np.nd
     """
 
     # Preprocess the query and embed the question
-    # <YOUR_CODE_HERE>
-    raise NotImplementedError
+    query_embedding = get_text_embedding(query, model)
 
     # Compute cosine similarity
     # Dot product if the vectors are normalized embeddings
     # You might want to look up np.dot
-    # <YOUR_CODE_HERE>
+    similarities = np.dot(embeddings_storage, query_embedding)
 
     # Get the indices of the top-k most similar questions
     # You might want to look up np.argsort
-    # <YOUR_CODE_HERE>
+    top_k_indices = np.argsort(similarities)[::-1][:k]
 
-    top_k_indices, top_k_similarities = _, _
+    top_k_indices, top_k_similarities = top_k_indices.tolist(), similarities[top_k_indices].tolist()
     return top_k_indices, top_k_similarities
